@@ -8,8 +8,8 @@ Place desktop-only overrides here:
 Example usage:
 
 ```bash
-./scripts/dot-sync.sh --install --plugins --profile desktop
-./scripts/diff-to-repo.sh --profile desktop
+./dot install --plugins --profile desktop
+./dot diff --profile desktop
 ```
 
 To make this the default profile on a machine (so you don't need `--profile desktop` every time):

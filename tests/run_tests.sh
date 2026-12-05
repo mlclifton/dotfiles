@@ -7,9 +7,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TEST_DIR=$(mktemp -d /tmp/dotfiles_test.XXXXXX)
 FAKE_HOME="$TEST_DIR/home"
 FAKE_REPO="$TEST_DIR/repo"
-DOT_SYNC="$FAKE_REPO/scripts/dot-sync.sh"
-DIFF_TOOL="$FAKE_REPO/scripts/diff-to-repo.sh"
-PLUGIN_TOOL="$FAKE_REPO/scripts/install-plugins.sh"
+DOT_CLI="$FAKE_REPO/dot"
 
 # Colors for test output
 RED='\033[0;31m'
@@ -19,27 +17,19 @@ NC='\033[0m'
 log_test() { echo -e "${GREEN}[TEST]${NC} $1"; }
 log_fail() { echo -e "${RED}[FAIL]${NC} $1"; exit 1; }
 
-# Helpers to run scripts in the isolated fake environment
-run_dot_sync() {
-    HOME="$FAKE_HOME" DOTFILES_PROFILE="" "$DOT_SYNC" "$@"
-}
-
-run_diff_tool() {
+# Helper to run `dot` in the isolated fake environment
+run_dot() {
     HOME="$FAKE_HOME" DOTFILES_PROFILE="" \
         OMARCHY_STOCK_CONFIG_DIR="$TEST_DIR/stock_omarchy" \
         SYSTEM_APPS_DIR="$TEST_DIR/sys_apps" \
-        "$DIFF_TOOL" "$@"
-}
-
-run_plugin_tool() {
-    HOME="$FAKE_HOME" DOTFILES_PROFILE="" "$PLUGIN_TOOL" "$@"
+        "$DOT_CLI" "$@"
 }
 
 reset_env() {
     rm -rf "$FAKE_HOME" "$FAKE_REPO" "$TEST_DIR/bin" "$TEST_DIR/stock_omarchy" "$TEST_DIR/sys_apps"
     mkdir -p "$FAKE_HOME" "$FAKE_REPO/configs" "$FAKE_REPO/profiles" "$FAKE_REPO/plugins"
-    cp -r "$REPO_ROOT/scripts" "$FAKE_REPO/scripts"
-    chmod +x "$FAKE_REPO/scripts/"*.sh
+    cp "$REPO_ROOT/dot" "$DOT_CLI"
+    chmod +x "$DOT_CLI"
 }
 
 cleanup() {
@@ -56,7 +46,7 @@ test_fresh_install() {
     mkdir -p "$FAKE_REPO/configs/zsh"
     echo "export TEST_VAR=1" > "$FAKE_REPO/configs/zsh/.zshrc"
 
-    run_dot_sync --install --yes
+    run_dot install --yes
 
     if [[ -L "$FAKE_HOME/.zshrc" ]] && [[ "$(readlink "$FAKE_HOME/.zshrc")" == "$FAKE_REPO/configs/zsh/.zshrc" ]]; then
         log_test "SUCCESS: .zshrc symlinked correctly."
@@ -74,7 +64,7 @@ test_backup_existing() {
     mkdir -p "$FAKE_REPO/configs/git"
     echo "[user]" > "$FAKE_REPO/configs/git/.gitconfig"
 
-    echo "o" | run_dot_sync --install
+    echo "o" | run_dot install
 
     if [[ -L "$FAKE_HOME/.gitconfig" ]] && [[ -f "$FAKE_HOME/.gitconfig.bak" ]]; then
         log_test "SUCCESS: Existing file backed up and replaced by symlink."
@@ -90,7 +80,7 @@ test_dry_run() {
     mkdir -p "$FAKE_REPO/configs/tmux"
     echo "set -g prefix C-a" > "$FAKE_REPO/configs/tmux/.tmux.conf"
 
-    run_dot_sync --install --dry-run --yes
+    run_dot install --dry-run --yes
 
     if [[ ! -e "$FAKE_HOME/.tmux.conf" ]]; then
         log_test "SUCCESS: Dry run made no changes."
@@ -108,14 +98,14 @@ test_idempotency() {
     mkdir -p "$FAKE_REPO/configs/git"
     echo "[user]" > "$FAKE_REPO/configs/git/.gitconfig"
 
-    run_dot_sync --install --yes
+    run_dot install --yes
 
     if [[ ! -L "$FAKE_HOME/.zshrc" ]] || [[ "$(readlink "$FAKE_HOME/.zshrc")" != "$FAKE_REPO/configs/zsh/.zshrc" ]]; then
         log_fail "FAILED: First run didn't create correct symlink for .zshrc."
     fi
 
     sleep 1
-    run_dot_sync --install --yes
+    run_dot install --yes
 
     if [[ ! -L "$FAKE_HOME/.zshrc" ]] || [[ "$(readlink "$FAKE_HOME/.zshrc")" != "$FAKE_REPO/configs/zsh/.zshrc" ]]; then
         log_fail "FAILED: Second run broke the .zshrc symlink."
@@ -149,7 +139,7 @@ test_conflict_keep_local() {
     mkdir -p "$FAKE_REPO/configs/zsh"
     echo "repo version" > "$FAKE_REPO/configs/zsh/.zshrc"
 
-    echo "k" | run_dot_sync --install
+    echo "k" | run_dot install
 
     if [[ -L "$FAKE_HOME/.zshrc" ]] && [[ "$(cat "$FAKE_REPO/configs/zsh/.zshrc")" == "user change" ]]; then
         log_test "SUCCESS: Repository updated with local version."
@@ -170,7 +160,7 @@ test_path_restricted_install() {
 
     mkdir -p "$FAKE_HOME/.config"
 
-    run_dot_sync --install --yes "$FAKE_HOME/.config"
+    run_dot install --yes "$FAKE_HOME/.config"
 
     if [[ -L "$FAKE_HOME/.zshrc" || -e "$FAKE_HOME/.zshrc" ]]; then
         log_fail "FAILED: .zshrc should NOT be linked when restriction is active."
@@ -206,14 +196,14 @@ EOF
 
     (cd "$FAKE_REPO" && git init -q && git config user.email "test@example.com" && git config user.name "Test User")
 
-    echo -e "c\ntestcat\n" | PATH="$TEST_DIR/bin:$PATH" run_dot_sync --add
+    echo -e "c\ntestcat\n" | PATH="$TEST_DIR/bin:$PATH" run_dot add
 
     if [[ ! -f "$FAKE_REPO/configs/testcat/file1" ]] || [[ ! -f "$FAKE_REPO/configs/testcat/.local/share/applications/custom.desktop" ]]; then
         log_fail "FAILED: Files (including .local/share/applications) not copied to repo."
     fi
 
     if [[ -L "$FAKE_HOME/file1" ]]; then
-        log_fail "FAILED: Files were symlinked by --add (should be handled by --install)."
+        log_fail "FAILED: Files were symlinked by add (should be handled by install)."
     fi
 
     local commit_count
@@ -222,9 +212,8 @@ EOF
         log_fail "FAILED: Expected 2 commits, found $commit_count."
     fi
 
-    # Test importing into a profile
     echo "$FAKE_HOME/file1" > "$MOCK_FZF_FILE"
-    echo -e "c\nhypr\n" | PATH="$TEST_DIR/bin:$PATH" run_dot_sync --add --profile laptop
+    echo -e "c\nhypr\n" | PATH="$TEST_DIR/bin:$PATH" run_dot add --profile laptop
 
     if [[ ! -f "$FAKE_REPO/profiles/laptop/configs/hypr/file1" ]]; then
         log_fail "FAILED: Profile import did not place file under profiles/laptop/configs/hypr/."
@@ -247,8 +236,7 @@ test_profile_override() {
 
     mkdir -p "$FAKE_REPO/profiles/desktop"
 
-    # Install laptop profile: input.lua should point to laptop override, .bashrc to base
-    run_dot_sync --install --yes --profile laptop
+    run_dot install --yes --profile laptop
 
     if [[ "$(readlink "$FAKE_HOME/.bashrc")" != "$FAKE_REPO/configs/shell/.bashrc" ]]; then
         log_fail "FAILED: Base .bashrc not linked under laptop profile."
@@ -260,35 +248,37 @@ test_profile_override() {
         log_fail "FAILED: Profile-only laptop.lua not linked."
     fi
 
-    # Verify unknown profile fails cleanly
-    if run_dot_sync --install --yes --profile nonexistent &>/dev/null; then
+    if run_dot install --yes --profile nonexistent &>/dev/null; then
         log_fail "FAILED: Expected nonexistent profile to fail."
     fi
 
-    log_test "SUCCESS: Profile layering and override precedence verified."
+    local profiles_out
+    profiles_out="$(run_dot profiles)"
+    if ! grep -q "laptop" <<< "$profiles_out" || ! grep -q "desktop" <<< "$profiles_out"; then
+        log_fail "FAILED: 'dot profiles' did not list desktop and laptop."
+    fi
+
+    log_test "SUCCESS: Profile layering, override precedence, and listing verified."
 }
 
-test_diff_to_repo() {
+test_diff_command() {
     reset_env
-    log_test "Running diff-to-repo utility test..."
+    log_test "Running 'dot diff' test..."
 
     mkdir -p "$FAKE_REPO/configs/shell" "$FAKE_REPO/configs/hypr/.config/hypr"
     echo "bashrc content" > "$FAKE_REPO/configs/shell/.bashrc"
     echo "bindings base" > "$FAKE_REPO/configs/hypr/.config/hypr/bindings.lua"
     echo "missing file" > "$FAKE_REPO/configs/shell/.bash_profile"
 
-    # Setup laptop profile override
     mkdir -p "$FAKE_REPO/profiles/laptop/configs/hypr/.config/hypr"
     echo "bindings laptop" > "$FAKE_REPO/profiles/laptop/configs/hypr/.config/hypr/bindings.lua"
 
-    # Setup plugin manifest
     cat << 'EOF' > "$FAKE_REPO/plugins/omarchy-plugins.txt"
 plug.one   enabled   https://example.com/one.git
 plug.two   disabled  https://example.com/two.git
 plug.three enabled   https://example.com/three.git
 EOF
 
-    # Mock omarchy CLI
     mkdir -p "$TEST_DIR/bin"
     cat << 'EOF' > "$TEST_DIR/bin/omarchy"
 #!/bin/bash
@@ -301,38 +291,31 @@ fi
 EOF
     chmod +x "$TEST_DIR/bin/omarchy"
 
-    # Populate fake machine:
-    # - .bashrc symlinked properly
     ln -s "$FAKE_REPO/configs/shell/.bashrc" "$FAKE_HOME/.bashrc"
-    # - bindings.lua drifted
     mkdir -p "$FAKE_HOME/.config/hypr"
     echo "bindings local edit" > "$FAKE_HOME/.config/hypr/bindings.lua"
-    # - .bash_profile missing
-    # - plugins: plug.one OK, plug.two STATE diff, plug.three MISSING, plug.extra EXTRA
     mkdir -p "$FAKE_HOME/.config/omarchy/plugins/plug.one" \
              "$FAKE_HOME/.config/omarchy/plugins/plug.two" \
              "$FAKE_HOME/.config/omarchy/plugins/plug.extra"
 
-    # Untracked local customization vs stock Omarchy
     mkdir -p "$TEST_DIR/stock_omarchy/foo" "$FAKE_HOME/.config/foo"
     echo "stock" > "$TEST_DIR/stock_omarchy/foo/bar.conf"
     echo "custom" > "$FAKE_HOME/.config/foo/bar.conf"
 
     local output status=0
-    output="$(PATH="$TEST_DIR/bin:$PATH" run_diff_tool --profile laptop --verbose 2>&1)" || status=$?
+    output="$(PATH="$TEST_DIR/bin:$PATH" run_dot diff --profile laptop --verbose 2>&1)" || status=$?
 
     if [[ "$status" -ne 1 ]]; then
-        log_fail "FAILED: Expected diff-to-repo exit code 1 when differences exist, got $status."
+        log_fail "FAILED: Expected 'dot diff' exit code 1 when differences exist, got $status."
     fi
 
     for expected in "\[LINKED\]" "\[DRIFT\]" "\[MISSING\]" "\[STATE\]" "\[EXTRA\]" "\[UNTRACKED\]" "profile:laptop"; do
         if ! grep -qE "$expected" <<< "$output"; then
             echo "$output"
-            log_fail "FAILED: diff-to-repo output missing expected marker: $expected"
+            log_fail "FAILED: 'dot diff' output missing expected marker: $expected"
         fi
     done
 
-    # Now make machine match repo completely and confirm exit code 0
     echo "bindings laptop" > "$FAKE_HOME/.config/hypr/bindings.lua"
     echo "missing file" > "$FAKE_HOME/.bash_profile"
     rm -rf "$FAKE_HOME/.config/omarchy/plugins/plug.extra"
@@ -349,18 +332,18 @@ EOF
     chmod +x "$TEST_DIR/bin/omarchy"
 
     status=0
-    output="$(PATH="$TEST_DIR/bin:$PATH" run_diff_tool --profile laptop --no-untracked 2>&1)" || status=$?
+    output="$(PATH="$TEST_DIR/bin:$PATH" run_dot diff --profile laptop --no-untracked 2>&1)" || status=$?
     if [[ "$status" -ne 0 ]]; then
         echo "$output"
-        log_fail "FAILED: Expected diff-to-repo exit code 0 when machine matches repo, got $status."
+        log_fail "FAILED: Expected 'dot diff' exit code 0 when machine matches repo, got $status."
     fi
 
-    log_test "SUCCESS: diff-to-repo accurately reports config, plugin, profile, and untracked diffs."
+    log_test "SUCCESS: 'dot diff' accurately reports config, plugin, profile, and untracked diffs."
 }
 
-test_install_plugins_layered() {
+test_plugins_layered() {
     reset_env
-    log_test "Running Layered Plugin Installer test..."
+    log_test "Running Layered Plugins test..."
 
     cat << 'EOF' > "$FAKE_REPO/plugins/omarchy-plugins.txt"
 plug.base    enabled   https://example.com/base.git
@@ -378,7 +361,7 @@ EOF
     mkdir -p "$FAKE_HOME/.config/omarchy/plugins/plug.toggle"
 
     local output
-    output="$(run_plugin_tool --profile laptop --dry-run 2>&1)"
+    output="$(run_dot plugins --profile laptop --dry-run 2>&1)"
 
     if grep -q "drop.git" <<< "$output"; then
         echo "$output"
@@ -400,6 +383,23 @@ EOF
     log_test "SUCCESS: Layered plugin manifest resolution and dry-run verified."
 }
 
+test_symlink_invocation() {
+    reset_env
+    log_test "Running Symlink Invocation test..."
+
+    mkdir -p "$FAKE_REPO/configs/shell" "$FAKE_HOME/.local/bin"
+    echo "export SYMLINK_OK=1" > "$FAKE_REPO/configs/shell/.bashrc"
+    ln -s "$DOT_CLI" "$FAKE_HOME/.local/bin/dot"
+
+    HOME="$FAKE_HOME" DOTFILES_PROFILE="" "$FAKE_HOME/.local/bin/dot" install --yes
+
+    if [[ -L "$FAKE_HOME/.bashrc" ]] && [[ "$(readlink "$FAKE_HOME/.bashrc")" == "$FAKE_REPO/configs/shell/.bashrc" ]]; then
+        log_test "SUCCESS: Invoking 'dot' via symlink resolves repo root correctly."
+    else
+        log_fail "FAILED: Symlinked 'dot' binary failed to resolve repo root."
+    fi
+}
+
 TESTS=(
     test_fresh_install
     test_backup_existing
@@ -409,8 +409,9 @@ TESTS=(
     test_path_restricted_install
     test_multi_file_import
     test_profile_override
-    test_diff_to_repo
-    test_install_plugins_layered
+    test_diff_command
+    test_plugins_layered
+    test_symlink_invocation
 )
 
 declare -A TEST_SPECS
@@ -422,20 +423,22 @@ TEST_SPECS[test_idempotency]="Running install multiple times should be safe and 
 TEST_SPECS[test_path_restricted_install]="Restricted install should only process files within the specified target path."
 TEST_SPECS[test_multi_file_import]="Importing multiple files should support .local/share/applications and profiles."
 TEST_SPECS[test_profile_override]="Profile configs should layer over base configs with profile precedence."
-TEST_SPECS[test_diff_to_repo]="diff-to-repo should report config drift, missing files, plugin diffs, and untracked overrides."
-TEST_SPECS[test_install_plugins_layered]="Plugin installer should layer profile plugin overrides and skips over base manifest."
+TEST_SPECS[test_diff_command]="'dot diff' should report config drift, missing files, plugin diffs, and untracked overrides."
+TEST_SPECS[test_plugins_layered]="'dot plugins' should layer profile plugin overrides and skips over base manifest."
+TEST_SPECS[test_symlink_invocation]="Symlinking 'dot' into PATH (e.g. ~/.local/bin/dot) should resolve the repo root."
 
 declare -A TEST_DESCS
-TEST_DESCS[test_fresh_install]="Creates a dummy config in a fake repo and runs 'dot-sync --install'. Verifies the symlink is created in a fake HOME."
-TEST_DESCS[test_backup_existing]="Creates a file in fake HOME, runs 'dot-sync --install' in overwrite mode. Verifies a .bak file is created."
-TEST_DESCS[test_conflict_keep_local]="Creates different versions of a file in HOME and repo, runs 'dot-sync' in keep mode. Verifies repo content matches HOME."
-TEST_DESCS[test_dry_run]="Runs 'dot-sync --dry-run' and verifies that no files are actually created or modified in the fake HOME."
-TEST_DESCS[test_idempotency]="Runs the install command twice in succession to ensure it doesn't crash or create redundant backups/links."
-TEST_DESCS[test_path_restricted_install]="Sets up files in multiple directories but runs install targeting only one. Verifies others are ignored."
+TEST_DESCS[test_fresh_install]="Creates a dummy config in a fake repo and runs 'dot install'. Verifies the symlink is created in a fake HOME."
+TEST_DESCS[test_backup_existing]="Creates a file in fake HOME, runs 'dot install' in overwrite mode. Verifies a .bak file is created."
+TEST_DESCS[test_conflict_keep_local]="Creates different versions of a file in HOME and repo, runs 'dot install' in keep mode. Verifies repo content matches HOME."
+TEST_DESCS[test_dry_run]="Runs 'dot install --dry-run' and verifies no files are created or modified in fake HOME."
+TEST_DESCS[test_idempotency]="Runs 'dot install' twice in succession to ensure it doesn't crash or create redundant backups/links."
+TEST_DESCS[test_path_restricted_install]="Sets up files in multiple directories but runs 'dot install' targeting only one."
 TEST_DESCS[test_multi_file_import]="Mocks fzf to import normal and .local/share/applications files into base and laptop profile."
-TEST_DESCS[test_profile_override]="Verifies profiles/laptop/configs overrides base configs while preserving non-overridden base files."
-TEST_DESCS[test_diff_to_repo]="Exercises diff-to-repo across linked, drifted, missing, plugin state/extra, and untracked Omarchy files."
-TEST_DESCS[test_install_plugins_layered]="Verifies dry-run plugin install/disable/skip behavior with base + laptop profile manifests."
+TEST_DESCS[test_profile_override]="Verifies profiles/laptop/configs overrides base configs and 'dot profiles' lists profiles."
+TEST_DESCS[test_diff_command]="Exercises 'dot diff' across linked, drifted, missing, plugin state/extra, and untracked Omarchy files."
+TEST_DESCS[test_plugins_layered]="Verifies dry-run plugin install/disable/skip behavior with base + laptop profile manifests."
+TEST_DESCS[test_symlink_invocation]="Symlinks 'dot' into fake ~/.local/bin/dot and verifies it finds the repo and installs configs."
 
 INTERACTIVE=false
 if [[ "${1:-}" == "-i" ]] || [[ "${1:-}" == "--interactive" ]]; then
