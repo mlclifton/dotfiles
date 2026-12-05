@@ -1,60 +1,47 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides guidance to coding agents working in this repository.
 
 ## Project Overview
 
-Symlink-based dotfiles manager for Omarchy (Arch Linux). A single Bash script (`scripts/dot-sync.sh`) manages configuration files by creating symlinks from a categorized repo structure to `$HOME`. Pure Bash 4+ with dependencies on `fzf`, `git`, and `tar`.
+Symlink-based dotfiles, machine-profile, and Omarchy shell plugin manager for Omarchy (Arch Linux). Pure Bash 4+ (`set -euo pipefail`) with dependencies on `fzf`, `git`, `tar`, and (on Omarchy) `omarchy`.
 
 ## Commands
 
 ```bash
-# Install configs (create symlinks from configs/ to $HOME)
-./scripts/dot-sync.sh --install
+# Compare this machine against the repo (configs, plugins, untracked Omarchy overrides)
+./scripts/diff-to-repo.sh [--profile <name>] [--verbose] [--no-plugins] [--no-untracked] [PATH]
 
-# Install only configs under a specific path
-./scripts/dot-sync.sh --install .config/nvim
+# Install configs (base + optional profile overlay)
+./scripts/dot-sync.sh --install [--profile <name>] [--dry-run] [-y] [PATH]
 
-# Import new config files into the repo interactively (uses fzf)
-./scripts/dot-sync.sh --add
+# Install configs and reconcile Omarchy shell plugins
+./scripts/dot-sync.sh --install --plugins [--profile <name>]
 
-# Pull/push git changes
+# Import new config files interactively into base or a profile (uses fzf)
+./scripts/dot-sync.sh --add [--profile <name>] [PATH]
+
+# Reconcile Omarchy shell plugins directly
+./scripts/install-plugins.sh [--profile <name>] [--dry-run]
+
+# Pull/stage/commit/push repo changes
 ./scripts/dot-sync.sh --sync
 
-# Preview any command without making changes
-./scripts/dot-sync.sh --dry-run --install
-
-# Non-interactive mode (assume yes)
-./scripts/dot-sync.sh -y --install
-
-# Run the full test suite
+# Run the sandboxed integration test suite
 ./tests/run_tests.sh
-
-# Run tests interactively (pause between each test)
-./tests/run_tests.sh -i
 ```
 
 ## Architecture
 
-**File mapping:** `configs/<category>/<relative_path>` symlinks to `$HOME/<relative_path>`. The category directory is organizational only and does not appear in the target path. Example: `configs/nvim/.config/nvim/init.vim` → `~/.config/nvim/init.vim`.
-
-**dot-sync.sh** key functions:
-- `install_dotfiles()` — scans `configs/` recursively, creates symlinks via `link_file()`
-- `import_config()` — uses fzf for multi-file selection, copies to `configs/<category>/`, commits each file individually
-- `resolve_conflict()` — shows diff, prompts for keep-local/overwrite/skip
-- `sync_git()` — pull --ff-only, stage, commit, push
-- `create_snapshot()` — timestamped tarball backup before modifications
-- `run_cmd()` — execution wrapper that respects `DRY_RUN` flag
-
-**Test suite** (`tests/run_tests.sh`) runs sandboxed integration tests using temporary directories for both `$HOME` and the repo. Tests cover: fresh install, backup existing, conflict resolution, dry run, idempotency, path-restricted install, and multi-file import.
+- **Base mapping:** `configs/<category>/<relative_path>` → `$HOME/<relative_path>`.
+- **Profile overlay:** `profiles/<profile>/configs/<category>/<relative_path>` overrides any matching `<relative_path>` from base `configs/`.
+- **Plugin manifest:** `plugins/omarchy-plugins.txt` (`<id> <enabled|disabled> <git-url|local>`), optionally overlaid by `profiles/<profile>/plugins/omarchy-plugins.txt` (supports `enabled`, `disabled`, or `skip`).
+- **Shared library:** `scripts/lib/common.sh` holds logging, profile resolution (`--profile` > `$DOTFILES_PROFILE` > `~/.config/dotfiles-profile`), layered config collection, and layered plugin manifest parsing.
+- **Workarounds log:** `NOTES.md` tracks why specific overrides exist and when they can be removed.
 
 ## Coding Conventions
 
 - Bash 4+ with `set -euo pipefail`
 - `snake_case` for functions and variables, `UPPER_CASE` for constants/globals
-- Color-coded log output: `[INFO]` blue, `[SUCCESS]` green, `[WARN]` yellow, `[ERROR]` red, `[DRY-RUN]` yellow
-- Safety patterns: pre-flight snapshot before modifying files, `.bak` backups of replaced files, dry-run support on all destructive operations
-
-## Secret Management
-
-Secrets (API keys, tokens) are kept in `~/.zsh_secrets` or similar files sourced at shell startup. These are excluded from git via `.gitignore` patterns (`*.secrets`, `*.local`, `.env`). Example templates (`.zsh_secrets.example`) are checked in to show the expected format.
+- Safety: pre-flight tar snapshot before modifying `$HOME`, `.bak` backups on overwrite, `--dry-run` support on mutating operations
+- Always run `./tests/run_tests.sh` before committing changes

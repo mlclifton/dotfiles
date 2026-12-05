@@ -1,0 +1,37 @@
+# Omarchy Shell Plugins Manifest
+# Format: <plugin-id> <state: enabled|disabled|skip> <source: git-url|local>
+#
+# Install/sync with:
+#   ./scripts/install-plugins.sh [--profile <name>] [--dry-run]
+#   ./scripts/dot-sync.sh --plugins [--profile <name>] [--dry-run]
+#
+# In a profile overlay (profiles/<name>/plugins/omarchy-plugins.txt):
+#   - Reuse a <plugin-id> to override its state (enabled/disabled)
+#   - Set state to 'skip' to exclude a base plugin on that profile
+#   - Add new lines for profile-only plugins
+
+chyld.easy-capture                   enabled   https://github.com/chyld/omarchy-easy-capture.git
+clipbasket.clipboard                 enabled   https://github.com/clipbasket/clipbasket-omarchy.git
+crmne.hyprmoncfg                     enabled   https://github.com/crmne/omarchy-hyprmoncfg.git
+dragos.hyprdrive                     enabled   https://github.com/dragosol/hyprdrive-omarchy
+dutchster.omachron                   enabled   https://github.com/Dutchster/omachron.git
+expose.window-overview               disabled  https://github.com/kristofferR/omarchy-expose.git
+io.github.alvmarrod.stocks           enabled   https://github.com/alvmarrod/omarchy-stocks.git
+io.github.diyaclanker.omacapture     enabled   https://github.com/diyahir/omacapture.git
+io.github.kristoferlund.webcam       enabled   https://github.com/kristoferlund/omarchy-webcam.git
+io.github.mapleroyal.theme-come-true enabled   https://github.com/mapleroyal/theme-come-true.git
+io.github.mtolhuys.theme-manager     enabled   https://github.com/mtolhuys/omarchy-theme-manager.git
+io.github.nulluserid.dishy           enabled   https://github.com/nulluserid/omarchy-dishy.git
+io.github.pjgeutjens.clockwork       enabled   https://github.com/pjgeutjens/omarchy-clockwork.git
+io.github.rvcabc.logitech            enabled   https://github.com/rvcabc/omarchy-logitech
+io.github.twiking.omacontrol         enabled   https://github.com/twiking/omacontrol.git
+io.github.xtrimsystems.fillet        enabled   https://github.com/xtrimsystems/omarchy-fillet.git
+jankeesvw.herdr                      enabled   https://github.com/jankeesvw/omarchy-herdr.git
+jankeesvw.notification-center        enabled   https://github.com/jankeesvw/omarchy-notification-center.git
+mich.spotmarchy                      enabled   https://github.com/mich-nduka/spotmarchy.git
+modib.activity-monitor               enabled   https://github.com/modib/omarchy-activity-monitor.git
+omaplug                              enabled   https://github.com/fross100/omaplug.git
+taskwarrior                          enabled   https://github.com/AliSayyah/omarchy-taskwarrior.git
+typecraft.oma-cast                   enabled   local
+vighnesh.omanews                     enabled   https://github.com/SVIGHNESH/omanews.git
+vimarchy                             enabled   https://github.com/clickety-clacks/vimarchy

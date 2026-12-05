@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # Dotfiles Manager - Main Synchronization Script
-# Purpose: Safe, idempotent, and reversible dotfiles management.
+# Purpose: Safe, idempotent, profile-aware, and reversible dotfiles management.
 
 set -euo pipefail
 
@@ -10,24 +10,19 @@ DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CONFIGS_DIR="$DOTFILES_DIR/configs"
 LOG_FILE="$DOTFILES_DIR/dot-sync.log"
 
+# shellcheck source=lib/common.sh
+source "$DOTFILES_DIR/scripts/lib/common.sh"
+
 # --- State Variables ---
 DRY_RUN=false
 NON_INTERACTIVE=false
 COMMAND_INSTALL=false
 COMMAND_ADD=false
 COMMAND_SYNC=false
-
-# --- UI & Logging ---
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[0;33m'
-BLUE='\033[0;34m'
-NC='\033[0m' # No Color
-
-log_info()    { echo -e "${BLUE}[INFO]${NC} $1"; }
-log_success() { echo -e "${GREEN}[SUCCESS]${NC} $1"; }
-log_warn()    { echo -e "${YELLOW}[WARN]${NC} $1"; }
-log_error()   { echo -e "${RED}[ERROR]${NC} $1" >&2; }
+COMMAND_PLUGINS=false
+COMMAND_LIST_PROFILES=false
+EXPLICIT_PROFILE=""
+PROFILE_NAME=""
 
 # --- Utilities ---
 
@@ -60,20 +55,29 @@ show_help() {
     cat << EOF
 Usage: $(basename "$0") [OPTIONS] [PATH]
 
-A robust, symlink-based dotfiles management system.
+A robust, symlink-based dotfiles management system with machine profile support.
 
 Options:
-  --install     Installs dotfiles (creates symlinks from configs/ to \$HOME).
-  --add         Interactively import a new file into the dotfiles repo.
-  --sync        Pulls latest changes from GitHub and/or pushes local repo changes.
-  --dry-run     Shows what would happen without making any changes.
-  -y, --yes     Non-interactive mode (assumes 'yes' to all prompts).
-  --help        Displays this help message.
+  --install              Installs dotfiles (creates symlinks from configs/ + profile to \$HOME).
+  --add                  Interactively import new file(s) into the dotfiles repo.
+  --plugins              Install/sync Omarchy shell plugins from plugins/omarchy-plugins.txt.
+  --sync                 Pulls latest changes from GitHub and/or pushes local repo changes.
+  -p, --profile <name>   Apply or import into a machine profile (e.g., laptop, desktop).
+                         Use 'none' to force base-only mode.
+                         Falls back to \$DOTFILES_PROFILE or ~/.config/dotfiles-profile.
+  --list-profiles        List available machine profiles in profiles/.
+  --dry-run              Shows what would happen without making any changes.
+  -y, --yes              Non-interactive mode (assumes 'yes' to all prompts).
+  --help                 Displays this help message.
 
 Arguments:
-  [PATH]        Optional. Restrict operations to a specific directory (e.g., ~/.config).
+  [PATH]                 Optional. Restrict --install / --add operations to a specific directory.
 
-Default behavior is interactive mode.
+Examples:
+  $(basename "$0") --install
+  $(basename "$0") --install --profile laptop --dry-run
+  $(basename "$0") --install --plugins --profile desktop
+  $(basename "$0") --add --profile laptop ~/.config/hypr
 EOF
 }
 
@@ -87,18 +91,18 @@ create_snapshot() {
 
     local snapshot_name="$HOME/.dotfiles_backup_$(date +%s).tar.gz"
     log_info "Creating pre-flight snapshot: $snapshot_name"
-    
+
     if [[ "$DRY_RUN" == "true" ]]; then
         echo -e "${YELLOW}[DRY-RUN]${NC} tar -czf \"$snapshot_name\" -C \"$HOME\" ${files_to_snapshot[*]}"
     else
-        # Filter out files that don't exist yet to avoid tar errors
         local existing_files=()
+        local f
         for f in "${files_to_snapshot[@]}"; do
-            if [[ -e "$HOME/$f" ]]; then
+            if [[ -e "$HOME/$f" || -L "$HOME/$f" ]]; then
                 existing_files+=("$f")
             fi
         done
-        
+
         if [[ ${#existing_files[@]} -gt 0 ]]; then
             tar -czf "$snapshot_name" -C "$HOME" "${existing_files[@]}"
         else
@@ -119,11 +123,11 @@ resolve_conflict() {
     fi
 
     diff -u --color=always "$local_file" "$repo_file" || true
-    
+
     while true; do
         read -r -p "Action: [K]eep Local, [O]verwrite, [S]kip? " choice
         case "$choice" in
-            [kK]*) 
+            [kK]*)
                 log_info "Keeping local version (updating repository)..."
                 run_cmd cp "$local_file" "$repo_file"
                 run_cmd rm "$local_file"
@@ -146,19 +150,22 @@ resolve_conflict() {
 link_file() {
     local repo_file="$1"
     local rel_path="$2"
+    local source_label="${3:-base}"
     local target_file="$HOME/$rel_path"
     local target_dir
     target_dir="$(dirname "$target_file")"
 
-    log_info "Processing $rel_path..."
+    if [[ "$source_label" != "base" ]]; then
+        log_info "Processing $rel_path (${CYAN}$source_label${NC})..."
+    else
+        log_info "Processing $rel_path..."
+    fi
 
-    # Ensure target directory exists
     if [[ ! -d "$target_dir" ]]; then
         run_cmd mkdir -p "$target_dir"
     fi
 
     if [[ -L "$target_file" ]]; then
-        # If it's a symlink, check where it points
         local current_link
         current_link=$(readlink "$target_file")
         if [[ "$current_link" == "$repo_file" ]]; then
@@ -173,9 +180,6 @@ link_file() {
             fi
         fi
     elif [[ -e "$target_file" ]]; then
-        # File exists but is not a symlink
-        
-        # In DRY_RUN, the repo_file might not exist yet if it was just "added"
         if [[ "$DRY_RUN" == "true" ]] && [[ ! -e "$repo_file" ]]; then
             log_info "$rel_path is a new file (dry-run). Converting to symlink..."
             run_cmd rm "$target_file"
@@ -189,7 +193,6 @@ link_file() {
         fi
     fi
 
-    # Create the symlink
     run_cmd ln -s "$repo_file" "$target_file"
     log_success "Linked $rel_path"
 }
@@ -197,26 +200,33 @@ link_file() {
 import_config() {
     log_info "Starting interactive config import..."
 
-    # Check for fzf
     if ! command -v fzf &> /dev/null; then
         log_error "fzf is required for interactive import."
         return 1
     fi
 
+    local dest_configs_dir="$CONFIGS_DIR"
+    local commit_scope="configs"
+    if [[ -n "$PROFILE_NAME" ]]; then
+        dest_configs_dir="$DOTFILES_DIR/profiles/$PROFILE_NAME/configs"
+        commit_scope="profile:$PROFILE_NAME configs"
+        log_info "Importing into profile '${CYAN}$PROFILE_NAME${NC}' ($dest_configs_dir)"
+    fi
+
     local search_root="${TARGET_PATH:-$HOME}"
     local selected_files=()
-    
+
     while true; do
         log_info "Searching in: $search_root"
 
-        # Select files using fzf --multi
+        # Exclude caches, git dirs, SSH keys, and bulky .local/share data EXCEPT .local/share/applications
         if ! mapfile -t selected_files < <(
             find "$search_root" -type f \
                 -not -path '*/.git/*' \
                 -not -path '*/.cache/*' \
-                -not -path '*/.local/share/*' \
                 -not -path '*/.ssh/*' \
                 -not -path "$DOTFILES_DIR/*" \
+                -not \( -path '*/.local/share/*' -not -path '*/.local/share/applications/*' \) \
             | fzf --multi --prompt="Select config file(s) to import (Tab to multi-select): "
         ); then
             log_warn "No file selected."
@@ -228,12 +238,12 @@ import_config() {
             return 0
         fi
 
-        # Verification step
         echo -e "\n${BLUE}Selected files for import:${NC}"
+        local f
         for f in "${selected_files[@]}"; do
             echo "  - $f"
         done
-        
+
         local choice
         read -r -p "$(echo -e "\nAction: [C]ontinue, [R]e-select, [Q]uit? ")" choice
         case "$choice" in
@@ -248,7 +258,6 @@ import_config() {
     local global_category=""
     local use_global_category=false
 
-    # Ask for global category if multiple files are selected
     if [[ ${#selected_files[@]} -gt 1 ]]; then
         while true; do
             read -r -p "Enter category name for ALL files (leave empty to prompt individually): " global_category
@@ -264,16 +273,16 @@ import_config() {
     fi
 
     local files_committed=false
-    
+    local selected_file
+
     for selected_file in "${selected_files[@]}"; do
-        # Calculate relative path from HOME for consistency
-        local rel_path="${selected_file#$HOME/}"
+        local rel_path="${selected_file#"$HOME/"}"
         log_info "Processing: $rel_path"
 
         local category="$global_category"
         if [[ "$use_global_category" == "false" ]]; then
             while [[ -z "$category" ]]; do
-                read -r -p "Enter category name for $rel_path (e.g., zsh, git, vim): " category
+                read -r -p "Enter category name for $rel_path (e.g., shell, hypr, omarchy, desktop): " category
                 if [[ -n "$category" ]] && [[ ! "$category" =~ ^[a-zA-Z0-9_-]+$ ]]; then
                     log_error "Category must be alphanumeric (hyphens and underscores allowed)."
                     category=""
@@ -281,14 +290,12 @@ import_config() {
             done
         fi
 
-        local target_dir="$CONFIGS_DIR/$category"
+        local target_dir="$dest_configs_dir/$category"
         local repo_file="$target_dir/$rel_path"
-        
-        # Check if target already exists
+
         if [[ -e "$repo_file" ]]; then
             log_warn "File already exists in repo: $repo_file"
             if ! confirm "Overwrite repo version?"; then
-                # Reset category if looping
                 if [[ "$use_global_category" == "false" ]]; then category=""; fi
                 continue
             fi
@@ -296,27 +303,23 @@ import_config() {
             log_info "Adding new file to repository: $rel_path"
         fi
 
-        # Copy file to repo
         run_cmd mkdir -p "$(dirname "$repo_file")"
         run_cmd cp "$selected_file" "$repo_file"
 
-        # Sync with Git (Commit only)
         log_info "Staging $rel_path..."
         run_cmd git -C "$DOTFILES_DIR" add "$repo_file"
-        run_cmd git -C "$DOTFILES_DIR" commit -m "Add $rel_path to $category configs"
+        run_cmd git -C "$DOTFILES_DIR" commit -m "Add $rel_path to $category $commit_scope"
         files_committed=true
 
-        # Reset category if we are prompting individually
         if [[ "$use_global_category" == "false" ]]; then
             category=""
         fi
     done
 
-    # Push once if any files were committed
     if [[ "$files_committed" == "true" ]]; then
-        if git remote get-url origin &>/dev/null; then
+        if git -C "$DOTFILES_DIR" remote get-url origin &>/dev/null; then
             log_info "Pushing all changes to remote..."
-            run_cmd git push
+            run_cmd git -C "$DOTFILES_DIR" push
         else
             log_info "No remote configured. Use --sync to push later."
         fi
@@ -324,47 +327,46 @@ import_config() {
 }
 
 install_dotfiles() {
-    log_info "Scanning $CONFIGS_DIR for dotfiles..."
+    if [[ -n "$PROFILE_NAME" ]]; then
+        require_profile_exists "$DOTFILES_DIR" "$PROFILE_NAME"
+        log_info "Scanning $CONFIGS_DIR + profile '${CYAN}$PROFILE_NAME${NC}' for dotfiles..."
+    else
+        log_info "Scanning $CONFIGS_DIR for dotfiles..."
+    fi
 
-    # Collect all files using parallel arrays
-    local repo_files=()
-    local rel_paths=()
-    # configs/<category>/<relative_path> -> $HOME/<relative_path>
+    declare -A file_map=()
+    declare -A source_map=()
+    collect_layered_configs "$DOTFILES_DIR" "$PROFILE_NAME" file_map source_map
 
-    # Use find to get all files in configs/
-    # We want to skip the <category> directory level
-    while IFS= read -r -d '' category_dir; do
-        category=$(basename "$category_dir")
-        while IFS= read -r -d '' repo_file; do
-            rel_path="${repo_file#$category_dir/}"
-            repo_files+=("$repo_file")
-            rel_paths+=("$rel_path")
-        done < <(find "$category_dir" -type f -print0)
-    done < <(find "$CONFIGS_DIR" -mindepth 1 -maxdepth 1 -type d -print0)
-
-    if [[ ${#repo_files[@]} -eq 0 ]]; then
+    if [[ ${#file_map[@]} -eq 0 ]]; then
         log_warn "No dotfiles found in $CONFIGS_DIR."
         return 0
     fi
 
-    # Filter based on TARGET_PATH if specified
+    local sorted_rel_paths=()
+    mapfile -t sorted_rel_paths < <(printf '%s\n' "${!file_map[@]}" | sort)
+
     local filtered_repo_files=()
     local filtered_rel_paths=()
+    local filtered_sources=()
+    local rel_path
+
     if [[ -n "$TARGET_PATH" ]]; then
         log_info "Restricting installation to: $TARGET_PATH"
-        for i in "${!repo_files[@]}"; do
-            local full_target_path="$HOME/${rel_paths[$i]}"
-
-            # Check if full_target_path starts with TARGET_PATH
-            # We assume paths are normalized enough for simple prefix matching
-            if [[ "$full_target_path" == "$TARGET_PATH"* ]]; then
-                filtered_repo_files+=("${repo_files[$i]}")
-                filtered_rel_paths+=("${rel_paths[$i]}")
+        for rel_path in "${sorted_rel_paths[@]}"; do
+            local full_target_path="$HOME/$rel_path"
+            if [[ "$full_target_path" == "$TARGET_PATH" || "$full_target_path" == "$TARGET_PATH/"* ]]; then
+                filtered_repo_files+=("${file_map[$rel_path]}")
+                filtered_rel_paths+=("$rel_path")
+                filtered_sources+=("${source_map[$rel_path]}")
             fi
         done
     else
-        filtered_repo_files=("${repo_files[@]}")
-        filtered_rel_paths=("${rel_paths[@]}")
+        for rel_path in "${sorted_rel_paths[@]}"; do
+            filtered_repo_files+=("${file_map[$rel_path]}")
+            filtered_rel_paths+=("$rel_path")
+            filtered_sources+=("${source_map[$rel_path]}")
+        done
     fi
 
     if [[ ${#filtered_repo_files[@]} -eq 0 ]]; then
@@ -372,13 +374,33 @@ install_dotfiles() {
         return 0
     fi
 
-    # Pre-flight Snapshot
     create_snapshot "${filtered_rel_paths[@]}"
 
-    # Process each file
+    local i
     for i in "${!filtered_repo_files[@]}"; do
-        link_file "${filtered_repo_files[$i]}" "${filtered_rel_paths[$i]}"
+        link_file "${filtered_repo_files[$i]}" "${filtered_rel_paths[$i]}" "${filtered_sources[$i]}"
     done
+}
+
+install_plugins() {
+    local plugin_script="$DOTFILES_DIR/scripts/install-plugins.sh"
+    if [[ ! -x "$plugin_script" ]]; then
+        log_error "Plugin installer script not found or not executable: $plugin_script"
+        return 1
+    fi
+
+    local args=()
+    if [[ -n "$EXPLICIT_PROFILE" ]]; then
+        args+=(--profile "$EXPLICIT_PROFILE")
+    fi
+    if [[ "$DRY_RUN" == "true" ]]; then
+        args+=(--dry-run)
+    fi
+    if [[ "$NON_INTERACTIVE" == "true" ]]; then
+        args+=(--yes)
+    fi
+
+    "$plugin_script" "${args[@]}"
 }
 
 sync_git() {
@@ -387,10 +409,19 @@ sync_git() {
     log_info "Pulling latest changes..."
     run_cmd git -C "$DOTFILES_DIR" pull --ff-only
 
-    log_info "Committing local changes..."
-    run_cmd git -C "$DOTFILES_DIR" add configs/
+    log_info "Staging repository changes..."
+    local stage_paths=()
+    local candidate
+    for candidate in configs profiles plugins NOTES.md; do
+        if [[ -e "$DOTFILES_DIR/$candidate" ]]; then
+            stage_paths+=("$candidate")
+        fi
+    done
 
-    # Check if there are changes to commit
+    if [[ ${#stage_paths[@]} -gt 0 ]]; then
+        run_cmd git -C "$DOTFILES_DIR" add "${stage_paths[@]}"
+    fi
+
     if git -C "$DOTFILES_DIR" diff --cached --quiet; then
         log_info "No local changes to commit."
     else
@@ -411,14 +442,28 @@ TARGET_PATH=""
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --install)  COMMAND_INSTALL=true; shift ;;
-        --add)      COMMAND_ADD=true; shift ;;
-        --sync)     COMMAND_SYNC=true; shift ;;
-        --dry-run)  DRY_RUN=true; shift ;;
-        -y|--yes)   NON_INTERACTIVE=true; shift ;;
-        --help)     show_help; exit 0 ;;
-        -*)         log_error "Unknown option: $1"; show_help; exit 1 ;;
-        *)          
+        --install)        COMMAND_INSTALL=true; shift ;;
+        --add)            COMMAND_ADD=true; shift ;;
+        --plugins)        COMMAND_PLUGINS=true; shift ;;
+        --sync)           COMMAND_SYNC=true; shift ;;
+        --list-profiles)  COMMAND_LIST_PROFILES=true; shift ;;
+        -p|--profile)
+            if [[ $# -lt 2 || "$2" == -* ]]; then
+                log_error "Option $1 requires a profile name."
+                exit 1
+            fi
+            EXPLICIT_PROFILE="$2"
+            shift 2
+            ;;
+        --profile=*)
+            EXPLICIT_PROFILE="${1#--profile=}"
+            shift
+            ;;
+        --dry-run)        DRY_RUN=true; shift ;;
+        -y|--yes)         NON_INTERACTIVE=true; shift ;;
+        --help|-h)        show_help; exit 0 ;;
+        -*)               log_error "Unknown option: $1"; show_help; exit 1 ;;
+        *)
             if [[ -z "$TARGET_PATH" ]]; then
                 TARGET_PATH="$1"
                 shift
@@ -432,23 +477,41 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -n "$TARGET_PATH" ]]; then
-   if [[ ! -d "$TARGET_PATH" ]]; then
-       log_error "Target path does not exist or is not a directory: $TARGET_PATH"
-       exit 1
-   fi
-   # Resolve absolute path
-   TARGET_PATH=$(cd "$TARGET_PATH" && pwd)
-   log_info "Targeting specific path: $TARGET_PATH"
+    if [[ ! -d "$TARGET_PATH" ]]; then
+        log_error "Target path does not exist or is not a directory: $TARGET_PATH"
+        exit 1
+    fi
+    TARGET_PATH=$(cd "$TARGET_PATH" && pwd)
+    log_info "Targeting specific path: $TARGET_PATH"
 fi
 
-# --- Main Logic (Placeholders) ---
+# --- Main ---
 
 main() {
-    # Set up signal handling for clean interruption
     trap 'log_warn "Interrupted. Restore from snapshot in ~/.dotfiles_backup_*.tar.gz if needed."' INT TERM
+
+    if [[ "$COMMAND_LIST_PROFILES" == "true" ]]; then
+        local profiles
+        profiles="$(list_available_profiles "$DOTFILES_DIR")"
+        if [[ -z "$profiles" ]]; then
+            log_info "No profiles defined under $DOTFILES_DIR/profiles/."
+        else
+            log_info "Available profiles:"
+            while IFS= read -r p; do
+                echo "  - $p"
+            done <<< "$profiles"
+        fi
+        exit 0
+    fi
+
+    resolve_profile "$EXPLICIT_PROFILE"
 
     if [[ "$DRY_RUN" == "true" ]]; then
         log_info "Running in DRY RUN mode. No changes will be made."
+    fi
+
+    if [[ -n "$PROFILE_NAME" ]]; then
+        log_info "Active profile: ${CYAN}$PROFILE_NAME${NC}"
     fi
 
     if [[ "$COMMAND_ADD" == "true" ]]; then
@@ -457,6 +520,10 @@ main() {
 
     if [[ "$COMMAND_INSTALL" == "true" ]]; then
         install_dotfiles
+    fi
+
+    if [[ "$COMMAND_PLUGINS" == "true" ]]; then
+        install_plugins
     fi
 
     if [[ "$COMMAND_SYNC" == "true" ]]; then

@@ -1,121 +1,98 @@
 # Dotfiles Manager
 
 > **⚠️ AI-Generated Code Notice**
-> This project was developed with the assistance of AI coding assistants (Gemini CLI and Claude Code). While efforts have been made to ensure quality and correctness, this code is provided **AS-IS without warranty of any kind**. Please review and test thoroughly before use, especially in production environments.
+> This project was developed with the assistance of AI coding assistants. While efforts have been made to ensure quality and correctness, this code is provided **AS-IS without warranty of any kind**. Please review and test thoroughly before use.
 
-A robust, symlink-based dotfiles management system designed for Omarchy (Arch-based) Linux. This tool allows you to version control your configuration files and restore them easily on any machine.
-
-## Purpose
-The primary goal is to provide a safe, idempotent, and reversible way to manage system customizations. By using symbolic links, we ensure that the repository remains the "source of truth" while allowing the system to use the configurations in their standard locations (e.g., `~/.zshrc`).
-
-## Core Principles
-- **Safety First**: Existing files are backed up (`.bak`) before being replaced by symlinks.
-- **Dry Run Support**: Users can preview all changes before they are applied.
-- **Interactive Mode**: Fine-grained control over which configurations are installed.
-- **Secret Management**: Built-in pattern to include sensitive data (API keys, etc.) while keeping them out of Git.
-- **Idempotency**: Running the scripts multiple times is safe and won't create redundant links or backups.
+A symlink-based dotfiles, machine-profile, and Omarchy plugin management toolkit for Omarchy (Arch-based) Linux.
 
 ## Repository Structure
+
 ```text
 dotfiles/
-├── configs/            # Categorized configurations
-│   ├── zsh/            # Zsh specific files (.zshrc, .zprofile)
-│   ├── git/            # Git configuration (.gitconfig)
-│   ├── omarchy/        # Omarchy-specific customizations
-│   └── ...
+├── configs/                 # Shared baseline configurations (applied to all machines)
+│   ├── desktop/             # .desktop overrides, xdg-terminals.list, mimeapps, portals
+│   ├── git/                 # ~/.config/git/config
+│   ├── hypr/                # Hyprland Lua overrides
+│   ├── mux/                 # Herdr & Zellij configs
+│   ├── nvim/                # LazyVim / Neovim configuration
+│   ├── omarchy/             # shell.json & theme-set.d hooks
+│   ├── opencode/            # OpenCode config
+│   ├── shell/               # .bashrc, .bash_profile
+│   └── strata/              # Strata & udiskie configs
+├── plugins/
+│   └── omarchy-plugins.txt  # Third-party Omarchy shell plugin manifest
+├── profiles/                # Optional per-machine overlays (layered on top of base)
+│   ├── desktop/
+│   └── laptop/
 ├── scripts/
-│   └── dot-sync.sh     # The main management script
-├── tests/              # Test suite
-│   └── run_tests.sh    # Script to run sandboxed integration tests
-├── .gitignore          # Prevents tracking of secrets and temp files
-└── README.md           # This file
+│   ├── lib/common.sh        # Shared profile, config-layering, and manifest helpers
+│   ├── dot-sync.sh          # Install symlinks, import files, sync git, trigger plugin sync
+│   ├── diff-to-repo.sh      # Compare an Omarchy machine against this repo
+│   └── install-plugins.sh   # Reconcile Omarchy shell plugins from the manifest
+├── tests/
+│   └── run_tests.sh         # Sandboxed integration test suite
+└── NOTES.md                 # Running log of workarounds and when to remove them
 ```
 
-## Features & Usage
+## Core Commands
 
-### The `dot-sync.sh` Script
-This is the primary tool for synchronizing your environment. By default, the script runs in **interactive mode**, prompting for confirmation before each major action.
+### 1. Compare this machine against the repo (`diff-to-repo.sh`)
 
-**Commands:**
-- `--install [PATH]`: Installs dotfiles (creates symlinks). If `[PATH]` is provided, only files targeting that path are processed.
-- `--add [PATH]`: Interactively selection and import of new files into the repository. If `[PATH]` is provided, the search is restricted to that directory.
-- `--sync`: Pulls latest changes from GitHub and/or pushes local repo changes.
-- `--yes` (or `-y`): Non-interactive mode (assumes 'yes' to all prompts).
-- `--dry-run`: Shows what *would* happen without making any changes to the filesystem.
-- `--help`: Displays usage information.
+```bash
+# Quick summary of config drift, missing files, plugin diffs, and untracked Omarchy overrides
+./scripts/diff-to-repo.sh
 
-### Safety & Migration Strategy
-To ensure **zero data loss** during migration or updates, this tool employs a multi-layered safety approach:
+# Show full unified diffs and list every matched item
+./scripts/diff-to-repo.sh --verbose
 
-1.  **Pre-flight Snapshot:** Before modifying any file, the script creates a timestamped archive (e.g., `~/.dotfiles_backup_20240204_1200.tar.gz`) containing all the files that are about to be touched.
-2.  **Smart Conflict Resolution:** If a file exists at the target location and differs from the repository version, the script will:
-    -   **Show the Diff:** Display a color-coded comparison of the local file vs. the repository file.
-    -   **Ask for Action:**
-        -   `[K]eep Local`: Overwrite the repository file with your local version, then symlink.
-        -   `[O]verwrite`: Backup the local file (`.bak`) and replace it with the repository version.
-        -   `[S]kip`: Do nothing for this file.
-3.  **Atomic Backups:** When replacing a local file, the original is always renamed (e.g., `~/.zshrc.bak`) rather than deleted.
-4.  **Dry-Run Verification:** You can (and should) always run with `--dry-run` first to see exactly what will happen.
+# Compare using a specific machine profile
+./scripts/diff-to-repo.sh --profile laptop
 
-### Testing Strategy
-To guarantee reliability without risking your actual machine, the repository includes a comprehensive test suite in the `tests/` directory.
+# Limit config diff to a single directory
+./scripts/diff-to-repo.sh ~/.config/hypr
+```
 
--   **Sandboxed Integration Tests:** The testing script (`tests/run_tests.sh`) creates a temporary, isolated environment (a fake `$HOME` and fake repo).
--   **Verification Scenarios:**
-    -   Verifies that symlinks are created correctly.
-    -   Verifies that existing files are backed up correctly.
-    -   Verifies that `--dry-run` makes absolutely no changes.
-    -   Verifies that the Pre-flight Snapshot is created.
--   **Requirement:** Tests must pass before any changes are committed to the repository.
+Exit code is `0` when there is no config drift/missing files or plugin differences, and `1` otherwise.
 
-### Secret Management
-To handle sensitive information, the system looks for `.secrets` files within config directories. These are sourced by your main configs (e.g., `.zshrc` sources `~/.zsh_secrets`) but are explicitly ignored by `.gitignore` to prevent accidental commits.
+### 2. Install dotfiles & plugins (`dot-sync.sh` / `install-plugins.sh`)
 
-### How to Add a New Config
-1.  Run `scripts/dot-sync.sh --add`.
-2.  Use the interactive picker (`fzf`) to select one or more files (use **Tab** for multi-select).
-3.  Confirm the selection and provide a category (e.g., `zsh`) when prompted.
-4.  Run `scripts/dot-sync.sh --install` to create the symlink for the newly added files.
-5.  (Optional) Push changes to the remote if not already done during `--add`: `scripts/dot-sync.sh --sync`.
+```bash
+# Preview what would be symlinked
+./scripts/dot-sync.sh --install --dry-run
 
-## Troubleshooting
-- **Log File:** Check `dot-sync.log` for detailed execution logs.
-- **Backups:** If something goes wrong, check for `.bak` files in your home directory or the timestamped tarball in `~/`.
+# Install shared baseline + laptop profile overrides
+./scripts/dot-sync.sh --install --profile laptop
 
-### Coding Standards
-- **Language:** Bash (Targeting Bash 4+).
-- **Safety:** Script must start with `set -euo pipefail` to ensure fail-fast behavior.
-- **Style:** Use snake_case for variables/functions. Variables should be quoted to handle spaces in paths.
-- **Output:** Use ANSI escape codes for colors (Green=Success, Yellow=Warning, Red=Error, Blue=Info).
+# Install dotfiles AND reconcile Omarchy shell plugins
+./scripts/dot-sync.sh --install --plugins --profile desktop
 
-### Architecture Details
-1.  **Mapping Logic:**
-    -   Files located in `configs/<category>/<filename>` must map to `$HOME/<filename>`.
-    -   Example: `configs/zsh/.zshrc` -> `~/.zshrc`.
-    -   The script should recurse through all directories in `configs/`.
+# Sync only Omarchy plugins (dry-run first)
+./scripts/install-plugins.sh --dry-run --profile laptop
 
-2.  **Safe Execution Wrapper:**
-    -   Create a function `run_cmd()` that accepts a command string or arguments.
-    -   If `DRY_RUN` is true, print the command with a specific prefix (e.g., `[DRY-RUN] rm ...`) and return 0.
-    -   If `DRY_RUN` is false, execute the command and check its exit status.
+# Import new config files interactively (supports ~/.local/share/applications)
+./scripts/dot-sync.sh --add
+./scripts/dot-sync.sh --add --profile laptop ~/.config/hypr
 
-3.  **Conflict Resolution Flow:**
-    -   Use `diff -u --color=always <local> <repo>` to show changes.
-    -   Loop input until valid response: `[k]eep`, `[o]verwrite`, `[s]kip`.
-    -   **Keep:** `cp <local> <repo>` (then link).
-    -   **Overwrite:** `mv <local> <local>.bak` (then link).
+# Pull/commit/push repo changes
+./scripts/dot-sync.sh --sync
+```
 
-4.  **Snapshotting:**
-    -   Command: `tar -czf "$HOME/.dotfiles_backup_$(date +%s).tar.gz" -T <list_of_files_to_change>`.
-    -   This must run *before* any file manipulation loop starts.
+### 3. Machine Profiles (`--profile`)
 
-5.  **Git Sync:**
-    -   `git pull` (fast-forward only recommended).
-    -   `git add -A`.
-    -   `git commit -m "Auto-sync: $(date)"`.
-    -   `git push`.
+Profiles layer on top of the shared `configs/` and `plugins/omarchy-plugins.txt` baseline:
 
-6.  **Testing Requirements:**
-    -   Tests must use a temporary directory as a fake `$HOME`.
-    -   Use `expect` or heredocs to simulate user input for interactive prompts in tests.
+- `profiles/<name>/configs/<category>/<relative_path>` overrides any matching `<relative_path>` in base `configs/`.
+- `profiles/<name>/plugins/omarchy-plugins.txt` overrides states (`enabled` / `disabled`), adds profile-only plugins, or excludes a base plugin with `<plugin-id> skip`.
+- Profile lookup order:
+  1. Explicit `--profile <name>` (or `-p <name>`; pass `--profile none` for base-only)
+  2. `$DOTFILES_PROFILE` environment variable
+  3. `~/.config/dotfiles-profile` (single line containing the profile name, e.g. `laptop`)
+  4. Base-only if none of the above is set
 
+List available profiles with `./scripts/dot-sync.sh --list-profiles`.
+
+### 4. Safety & Testing
+
+- **Pre-flight snapshot:** Before replacing files, `dot-sync.sh --install` creates `~/.dotfiles_backup_<timestamp>.tar.gz`.
+- **Conflict resolution:** Interactive `[K]eep Local`, `[O]verwrite` (creates `.bak`), or `[S]kip` with colorized `diff -u`.
+- **Test suite:** Run `./tests/run_tests.sh` (all tests execute in isolated `/tmp` fake `$HOME` and fake repo directories).

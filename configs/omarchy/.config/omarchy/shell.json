@@ -1,0 +1,229 @@
+{
+  "bar": {
+    "background": "none",
+    "layout": {
+      "center": [
+        {
+          "format": "ddd d MMM HH:mm",
+          "formatAlt": "d MMMM 'W'ww yyyy",
+          "id": "omarchy.clock",
+          "verticalFormat": "HH\n—\nmm"
+        }
+      ],
+      "centerBegin": [
+        {
+          "id": "omarchy.indicators"
+        },
+        {
+          "id": "modib.activity-monitor",
+          "mode": "labels",
+          "showGpu": false
+        }
+      ],
+      "centerEnd": [
+        {
+          "cities": [
+            {
+              "name": "Los Angeles",
+              "zone": "America/Los_Angeles"
+            },
+            {
+              "lat": 41.85003,
+              "lon": -87.65005,
+              "name": "Chicago",
+              "region": "Illinois, US",
+              "zone": "America/Chicago"
+            },
+            {
+              "name": "New York",
+              "zone": "America/New_York"
+            },
+            {
+              "name": "London",
+              "zone": "Europe/London"
+            },
+            {
+              "lat": 18.51957,
+              "lon": 73.85535,
+              "name": "Pune",
+              "region": "Maharashtra, IN",
+              "zone": "Asia/Kolkata"
+            },
+            {
+              "lat": 1.28967,
+              "lon": 103.85007,
+              "name": "Singapore",
+              "region": "SG",
+              "zone": "Asia/Singapore"
+            },
+            {
+              "name": "Tokyo",
+              "zone": "Asia/Tokyo"
+            }
+          ],
+          "id": "omarchy.elsewhen"
+        },
+        {
+          "id": "omarchy.weather"
+        },
+        {
+          "id": "omarchy.system-update"
+        },
+        {
+          "id": "vighnesh.omanews"
+        },
+        {
+          "id": "io.github.pjgeutjens.clockwork",
+          "pomodoroWorkMinutes": 20
+        },
+        {
+          "id": "taskwarrior"
+        },
+        {
+          "id": "omarchy.agents"
+        },
+        {
+          "id": "io.github.alvmarrod.stocks"
+        }
+      ],
+      "left": [
+        {
+          "id": "omarchy.menu"
+        },
+        {
+          "id": "omarchy.workspaces"
+        },
+        {
+          "id": "io.github.bubblepaxi.workspace-preview"
+        },
+        {
+          "id": "dutchster.omachron",
+          "recapSentKey": "2026-12-04",
+          "iconOnly": false
+        },
+        {
+          "id": "mich.spotmarchy"
+        },
+        {
+          "id": "io.github.xtrimsystems.fillet"
+        }
+      ],
+      "right": [
+        {
+          "id": "omarchy.tray"
+        },
+        {
+          "id": "dragos.hyprdrive"
+        },
+        {
+          "id": "jankeesvw.herdr"
+        },
+        {
+          "id": "chyld.easy-capture"
+        },
+        {
+          "id": "io.github.diyaclanker.omacapture"
+        },
+        {
+          "id": "omarchy.keyboard-layout"
+        },
+        {
+          "id": "io.github.nulluserid.dishy"
+        },
+        {
+          "id": "io.github.twiking.omacontrol"
+        },
+        {
+          "id": "io.github.rvcabc.logitech"
+        },
+        {
+          "darkTheme": "pulsar",
+          "id": "io.github.mapleroyal.theme-come-true",
+          "lightTheme": "catppuccin-latte",
+          "rememberedWallpapers": {
+            "mode:dark": "/home/mike/.config/omarchy/themes/pulsar/backgrounds/1-pulsar-dark.jpg",
+            "mode:light": "/usr/share/omarchy/themes/catppuccin-latte/backgrounds/1-color-fade.webp",
+            "theme:aetheria": "/home/mike/.config/omarchy/themes/aetheria/backgrounds/aetheria-1-4k@.jpg",
+            "theme:ayaka": "/home/mike/.config/omarchy/themes/ayaka/backgrounds/b2.jpg",
+            "theme:catppuccin": "/usr/share/omarchy/themes/catppuccin/backgrounds/1-totoro.webp",
+            "theme:catppuccin-latte": "/usr/share/omarchy/themes/catppuccin-latte/backgrounds/1-color-fade.webp",
+            "theme:dayfox": "/home/mike/.config/omarchy/themes/dayfox/backgrounds/01-coffee.jpg",
+            "theme:ethereal": "/usr/share/omarchy/themes/ethereal/backgrounds/1-cosmic.jpg",
+            "theme:futurism": "/home/mike/.config/omarchy/themes/futurism/backgrounds/1-futurism.jpg",
+            "theme:hackerman": "/usr/share/omarchy/themes/hackerman/backgrounds/1-synth-scape.jpg",
+            "theme:kanagawa": "/usr/share/omarchy/themes/kanagawa/backgrounds/1-kanagawa.jpg",
+            "theme:last-horizon": "/usr/share/omarchy/themes/last-horizon/backgrounds/1-eyes-wide.jpg",
+            "theme:lupine": "/usr/share/omarchy/themes/lupine/backgrounds/03-pastel-clouds.jpg",
+            "theme:matte-black": "/usr/share/omarchy/themes/matte-black/backgrounds/0-ship-at-sea.jpg",
+            "theme:oxocarbon": "/home/mike/.config/omarchy/themes/oxocarbon/backgrounds/BG44.jpg",
+            "theme:pulsar": "/home/mike/.config/omarchy/themes/pulsar/backgrounds/1-pulsar-dark.jpg",
+            "theme:starship": "/usr/share/omarchy/themes/starship/backgrounds/2-flight14-dawn.webp",
+            "theme:tokyo-night": "/usr/share/omarchy/themes/tokyo-night/backgrounds/0-winding-road.jpg"
+          }
+        },
+        {
+          "id": "io.github.kristoferlund.webcam"
+        },
+        {
+          "id": "omarchy.microphone"
+        },
+        {
+          "id": "omarchy.dropbox"
+        },
+        {
+          "id": "omarchy.audio"
+        },
+        {
+          "id": "jankeesvw.notification-center"
+        },
+        {
+          "id": "omarchy.power"
+        },
+        {
+          "id": "clipbasket.clipboard"
+        }
+      ],
+      "tray": [
+        {
+          "id": "omaplug"
+        },
+        {
+          "id": "omarchy.bluetooth"
+        },
+        {
+          "id": "omarchy.network"
+        },
+        {
+          "id": "crmne.hyprmoncfg"
+        }
+      ]
+    },
+    "position": "top"
+  },
+  "cloneSourceRestores": [
+    "io.github.mtolhuys.theme-manager"
+  ],
+  "disabledPlugins": [
+    "omarchy.battery",
+    "omarchy.image-picker"
+  ],
+  "idle": {
+    "lock": 900,
+    "screensaver": 300
+  },
+  "plugins": [
+    {
+      "id": "io.github.mtolhuys.theme-manager"
+    },
+    {
+      "id": "se.mindfulstack.omascape"
+    },
+    {
+      "id": "vimarchy"
+    },
+    {
+      "id": "typecraft.oma-cast"
+    }
+  ],
+  "version": 1
+}
