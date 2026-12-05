@@ -4,28 +4,28 @@ This file provides guidance to coding agents working in this repository.
 
 ## Project Overview
 
-Single-CLI (`./dot`) dotfiles, machine-profile, and Omarchy shell plugin manager for Omarchy (Arch Linux). Pure Bash 4+ (`set -euo pipefail`) with dependencies on `fzf`, `git`, `tar`, and (on Omarchy) `omarchy`.
+Single-CLI (`./mydotsetup`) dotfiles, machine-profile, and Omarchy shell plugin manager for Omarchy (Arch Linux). Pure Bash 4+ (`set -euo pipefail`) with dependencies on `fzf`, `git`, `tar`, and (on Omarchy) `omarchy`.
 
 ## Commands
 
 ```bash
 # Compare this machine against the repo (configs, plugins, untracked Omarchy overrides)
-./dot diff [--profile <name>] [-v|--verbose] [--no-plugins] [--no-untracked] [PATH]
+./mydotsetup diff [--profile <name>] [-v|--verbose] [--no-plugins] [--no-untracked] [PATH]
 
 # Install configs (base + optional profile overlay)
-./dot install [--profile <name>] [--plugins] [--dry-run] [-y] [PATH]
+./mydotsetup install [--profile <name>] [--plugins] [--dry-run] [-y] [PATH]
 
 # Reconcile Omarchy shell plugins directly
-./dot plugins [--profile <name>] [--dry-run]
+./mydotsetup plugins [--profile <name>] [--dry-run]
 
 # Import new config files interactively into base or a profile (uses fzf)
-./dot add [--profile <name>] [PATH]
+./mydotsetup add [--profile <name>] [PATH]
 
 # Pull/stage/commit/push repo changes
-./dot sync [--dry-run]
+./mydotsetup sync [--dry-run]
 
 # List available profiles
-./dot profiles
+./mydotsetup profiles
 
 # Run the sandboxed integration test suite
 ./tests/run_tests.sh
@@ -33,7 +33,7 @@ Single-CLI (`./dot`) dotfiles, machine-profile, and Omarchy shell plugin manager
 
 ## Architecture
 
-- **Single entrypoint:** `./dot` (resolves symlinks via `readlink -f`, so symlinking into `~/.local/bin/dot` works from anywhere).
+- **Single entrypoint:** `./mydotsetup` (resolves symlinks via `readlink -f`, so symlinking into `~/.local/bin/mydotsetup` works from anywhere).
 - **Base mapping:** `configs/<category>/<relative_path>` → `$HOME/<relative_path>`.
 - **Profile overlay:** `profiles/<profile>/configs/<category>/<relative_path>` overrides any matching `<relative_path>` from base `configs/`.
 - **Plugin manifest:** `plugins/omarchy-plugins.txt` (`<id> <enabled|disabled> <git-url|local>`), optionally overlaid by `profiles/<profile>/plugins/omarchy-plugins.txt` (supports `enabled`, `disabled`, or `skip`).

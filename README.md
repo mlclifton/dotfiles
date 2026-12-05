@@ -3,13 +3,13 @@
 > **⚠️ AI-Generated Code Notice**
 > This project was developed with the assistance of AI coding assistants. While efforts have been made to ensure quality and correctness, this code is provided **AS-IS without warranty of any kind**. Please review and test thoroughly before use.
 
-A single-CLI (`./dot`) dotfiles, machine-profile, and Omarchy plugin manager for Omarchy (Arch-based) Linux.
+A single-CLI (`./mydotsetup`) dotfiles, machine-profile, and Omarchy plugin manager for Omarchy (Arch-based) Linux.
 
 ## Repository Structure
 
 ```text
 dotfiles/
-├── dot                      # Unified CLI (install, diff, plugins, add, sync, profiles)
+├── mydotsetup               # Unified CLI (install, diff, plugins, add, sync, profiles)
 ├── configs/                 # Shared baseline configurations (applied to all machines)
 │   ├── desktop/             # .desktop overrides, xdg-terminals.list, mimeapps, portals
 │   ├── git/                 # ~/.config/git/config
@@ -30,75 +30,75 @@ dotfiles/
 └── NOTES.md                 # Running log of workarounds and when to remove them
 ```
 
-*(Tip: symlink `ln -s ~/dotfiles/dot ~/.local/bin/dot` to run `dot` from any directory.)*
+*(Tip: symlink `ln -s ~/dotfiles/mydotsetup ~/.local/bin/mydotsetup` to run `mydotsetup` from any directory.)*
 
 ## Commands
 
-### `dot diff` — Compare this machine against the repo
+### `mydotsetup diff` — Compare this machine against the repo
 
 ```bash
 # Quick summary of config drift, missing files, plugin diffs, and untracked Omarchy overrides
-./dot diff
+./mydotsetup diff
 
 # Show full unified diffs and list every matched item
-./dot diff --verbose
+./mydotsetup diff --verbose
 
 # Compare using a specific machine profile
-./dot diff --profile laptop
+./mydotsetup diff --profile laptop
 
 # Limit config diff to a single directory
-./dot diff ~/.config/hypr
+./mydotsetup diff ~/.config/hypr
 ```
 
 Exits `0` when there is no config drift/missing files or plugin differences, and `1` otherwise.
 
-### `dot install` — Symlink dotfiles (and optionally sync plugins)
+### `mydotsetup install` — Symlink dotfiles (and optionally sync plugins)
 
 ```bash
 # Preview what would be symlinked
-./dot install --dry-run
+./mydotsetup install --dry-run
 
 # Install shared baseline + laptop profile overrides
-./dot install --profile laptop
+./mydotsetup install --profile laptop
 
 # Install dotfiles AND reconcile Omarchy shell plugins
-./dot install --plugins --profile desktop
+./mydotsetup install --plugins --profile desktop
 
 # Restrict installation to a single directory
-./dot install ~/.config/hypr
+./mydotsetup install ~/.config/hypr
 ```
 
-### `dot plugins` — Reconcile Omarchy shell plugins
+### `mydotsetup plugins` — Reconcile Omarchy shell plugins
 
 ```bash
 # Preview plugin installs and enabled/disabled state changes
-./dot plugins --dry-run
+./mydotsetup plugins --dry-run
 
 # Apply base + profile plugin manifest
-./dot plugins --profile laptop
+./mydotsetup plugins --profile laptop
 ```
 
-### `dot add` — Import local configs interactively
+### `mydotsetup add` — Import local configs interactively
 
 ```bash
 # Pick files with fzf (supports ~/.local/share/applications)
-./dot add
+./mydotsetup add
 
 # Import directly into a machine profile
-./dot add --profile laptop ~/.config/hypr
+./mydotsetup add --profile laptop ~/.config/hypr
 ```
 
-### `dot sync` & `dot profiles`
+### `mydotsetup sync` & `mydotsetup profiles`
 
 ```bash
 # Pull, stage (configs, profiles, plugins, NOTES.md), commit, and push
-./dot sync
+./mydotsetup sync
 
 # List available profiles and active default
-./dot profiles
+./mydotsetup profiles
 
 # Help for any command
-./dot help diff
+./mydotsetup help diff
 ```
 
 ## Machine Profiles (`--profile`)
@@ -115,6 +115,6 @@ Profiles layer on top of the shared `configs/` and `plugins/omarchy-plugins.txt`
 
 ## Safety & Testing
 
-- **Pre-flight snapshot:** Before replacing files, `./dot install` creates `~/.dotfiles_backup_<timestamp>.tar.gz`.
+- **Pre-flight snapshot:** Before replacing files, `./mydotsetup install` creates `~/.dotfiles_backup_<timestamp>.tar.gz`.
 - **Conflict resolution:** Interactive `[K]eep Local`, `[O]verwrite` (creates `.bak`), or `[S]kip` with colorized `diff -u`.
 - **Test suite:** Run `./tests/run_tests.sh` (all tests execute in isolated `/tmp` fake `$HOME` and fake repo directories).

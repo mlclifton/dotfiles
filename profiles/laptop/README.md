@@ -8,8 +8,8 @@ Place laptop-only overrides here (for example touchpad gestures in `configs/hypr
 Example usage:
 
 ```bash
-./dot install --plugins --profile laptop
-./dot diff --profile laptop
+./mydotsetup install --plugins --profile laptop
+./mydotsetup diff --profile laptop
 ```
 
 To make this the default profile on a machine (so you don't need `--profile laptop` every time):

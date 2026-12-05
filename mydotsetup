@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 
-# dot - Unified Dotfiles, Machine Profile, and Omarchy Plugin CLI
+# mydotsetup - Unified Dotfiles, Machine Profile, and Omarchy Plugin CLI
 # Purpose: Safe, idempotent, profile-aware dotfiles management in a single tool.
 
 set -euo pipefail
 
-# Resolve through symlinks so `dot` works when symlinked into ~/.local/bin/dot
+# Resolve through symlinks so `mydotsetup` works when symlinked into ~/.local/bin/mydotsetup
 SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
 DOTFILES_DIR="$(cd "$(dirname "$SCRIPT_PATH")" && pwd)"
 CONFIGS_DIR="$DOTFILES_DIR/configs"

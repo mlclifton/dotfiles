@@ -2,8 +2,8 @@
 # Format: <plugin-id> <state: enabled|disabled|skip> <source: git-url|local>
 #
 # Install/sync with:
-#   ./dot plugins [--profile <name>] [--dry-run]
-#   ./dot install --plugins [--profile <name>] [--dry-run]
+#   ./mydotsetup plugins [--profile <name>] [--dry-run]
+#   ./mydotsetup install --plugins [--profile <name>] [--dry-run]
 #
 # In a profile overlay (profiles/<name>/plugins/omarchy-plugins.txt):
 #   - Reuse a <plugin-id> to override its state (enabled/disabled)

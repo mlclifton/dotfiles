@@ -7,7 +7,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TEST_DIR=$(mktemp -d /tmp/dotfiles_test.XXXXXX)
 FAKE_HOME="$TEST_DIR/home"
 FAKE_REPO="$TEST_DIR/repo"
-DOT_CLI="$FAKE_REPO/dot"
+DOT_CLI="$FAKE_REPO/mydotsetup"
 
 # Colors for test output
 RED='\033[0;31m'
@@ -28,7 +28,7 @@ run_dot() {
 reset_env() {
     rm -rf "$FAKE_HOME" "$FAKE_REPO" "$TEST_DIR/bin" "$TEST_DIR/stock_omarchy" "$TEST_DIR/sys_apps"
     mkdir -p "$FAKE_HOME" "$FAKE_REPO/configs" "$FAKE_REPO/profiles" "$FAKE_REPO/plugins"
-    cp "$REPO_ROOT/dot" "$DOT_CLI"
+    cp "$REPO_ROOT/mydotsetup" "$DOT_CLI"
     chmod +x "$DOT_CLI"
 }
 
@@ -389,14 +389,14 @@ test_symlink_invocation() {
 
     mkdir -p "$FAKE_REPO/configs/shell" "$FAKE_HOME/.local/bin"
     echo "export SYMLINK_OK=1" > "$FAKE_REPO/configs/shell/.bashrc"
-    ln -s "$DOT_CLI" "$FAKE_HOME/.local/bin/dot"
+    ln -s "$DOT_CLI" "$FAKE_HOME/.local/bin/mydotsetup"
 
-    HOME="$FAKE_HOME" DOTFILES_PROFILE="" "$FAKE_HOME/.local/bin/dot" install --yes
+    HOME="$FAKE_HOME" DOTFILES_PROFILE="" "$FAKE_HOME/.local/bin/mydotsetup" install --yes
 
     if [[ -L "$FAKE_HOME/.bashrc" ]] && [[ "$(readlink "$FAKE_HOME/.bashrc")" == "$FAKE_REPO/configs/shell/.bashrc" ]]; then
-        log_test "SUCCESS: Invoking 'dot' via symlink resolves repo root correctly."
+        log_test "SUCCESS: Invoking 'mydotsetup' via symlink resolves repo root correctly."
     else
-        log_fail "FAILED: Symlinked 'dot' binary failed to resolve repo root."
+        log_fail "FAILED: Symlinked 'mydotsetup' binary failed to resolve repo root."
     fi
 }
 
@@ -425,7 +425,7 @@ TEST_SPECS[test_multi_file_import]="Importing multiple files should support .loc
 TEST_SPECS[test_profile_override]="Profile configs should layer over base configs with profile precedence."
 TEST_SPECS[test_diff_command]="'dot diff' should report config drift, missing files, plugin diffs, and untracked overrides."
 TEST_SPECS[test_plugins_layered]="'dot plugins' should layer profile plugin overrides and skips over base manifest."
-TEST_SPECS[test_symlink_invocation]="Symlinking 'dot' into PATH (e.g. ~/.local/bin/dot) should resolve the repo root."
+TEST_SPECS[test_symlink_invocation]="Symlinking 'mydotsetup' into PATH (e.g. ~/.local/bin/mydotsetup) should resolve the repo root."
 
 declare -A TEST_DESCS
 TEST_DESCS[test_fresh_install]="Creates a dummy config in a fake repo and runs 'dot install'. Verifies the symlink is created in a fake HOME."
@@ -438,7 +438,7 @@ TEST_DESCS[test_multi_file_import]="Mocks fzf to import normal and .local/share/
 TEST_DESCS[test_profile_override]="Verifies profiles/laptop/configs overrides base configs and 'dot profiles' lists profiles."
 TEST_DESCS[test_diff_command]="Exercises 'dot diff' across linked, drifted, missing, plugin state/extra, and untracked Omarchy files."
 TEST_DESCS[test_plugins_layered]="Verifies dry-run plugin install/disable/skip behavior with base + laptop profile manifests."
-TEST_DESCS[test_symlink_invocation]="Symlinks 'dot' into fake ~/.local/bin/dot and verifies it finds the repo and installs configs."
+TEST_DESCS[test_symlink_invocation]="Symlinks 'mydotsetup' into fake ~/.local/bin/mydotsetup and verifies it finds the repo and installs configs."
 
 INTERACTIVE=false
 if [[ "${1:-}" == "-i" ]] || [[ "${1:-}" == "--interactive" ]]; then
